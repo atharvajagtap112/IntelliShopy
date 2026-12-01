@@ -1883,3 +1883,7 @@ Contributions are welcome! Please follow these steps:
 [🌐 Live Demo](https://intellishopy.vercel.app) • [📧 Email](mailto:atharvacjagtap2005@gmail.com) • [💼 LinkedIn](https://linkedin.com/in/yourprofile)
 
 </div>
+
+---
+
+<p align="center">Built by <a href="https://atharvax.me"><b>Atharva Jagtap</b></a> · Software Developer · <a href="https://atharvax.me">atharvax.me</a></p>
