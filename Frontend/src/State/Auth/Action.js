@@ -63,7 +63,17 @@ export const getUser=(jwt)=> async (dispatch)=>{
         // No explicit header: the api instance's request interceptor already
         // attaches the token. The hand-rolled one here had a trailing space
         // after ${jwt}, which some parsers reject outright.
-        const response = await api.get(`/api/users/profile`)
+        let response;
+        try {
+          response = await api.get(`/api/users/profile`);
+        } catch (err) {
+          // Cold Render backend right after a Google redirect: 5xx / dropped
+          // connection. One retry instead of leaving the header on "Sign in".
+          const s = err.response?.status;
+          if (s && s < 500) throw err;
+          await new Promise((r) => setTimeout(r, 2000));
+          response = await api.get(`/api/users/profile`);
+        }
          const user=response.data;
         console.log("user ", user);
 

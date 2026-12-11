@@ -1,9 +1,7 @@
 import { useEffect } from "react";
 import { useDispatch } from "react-redux";
 import { useNavigate, useSearchParams } from "react-router-dom";
-import { loginSuccess } from "../../State/Auth/Action";
 import { lOGIN_SUCCESS } from "../../State/Auth/ActionType";
-import { getUser } from "../../State/Auth/Action";
 
 const OAuthCallback = () => {
   const [searchParams] = useSearchParams();
@@ -21,18 +19,13 @@ const OAuthCallback = () => {
         localStorage.setItem("refreshToken", refreshToken);
       }
 
-      // Dispatch login success to Redux — SAME action
+      // Dispatch login success to Redux — SAME action. Navigation watches
+      // auth.jwt and fetches the profile; fetching here too fired two
+      // concurrent /profile calls against the rate limiter.
       dispatch({ type: lOGIN_SUCCESS, payload: token });
-
-      // Fetch user profile — SAME as email/password login!
-      dispatch(getUser(token));
-
-      // Redirect to home page
-      navigate("/");
-    } else {
-      // No token — something went wrong
-      navigate("/");
     }
+    // replace: keep the ?token=... URL out of browser history.
+    navigate("/", { replace: true });
   }, [searchParams, dispatch, navigate]);
 
   return (

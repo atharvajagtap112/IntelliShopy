@@ -211,6 +211,8 @@ export default function Navigation() {
                   ))}
                 </div> */}
 
+                {/* Mobile menu showed "Sign in" even when signed in */}
+                {!jwt && (
                 <div className="space-y-6 border-t border-white/10 px-4 py-6">
                   <div className="flow-root">
                     <button
@@ -221,6 +223,7 @@ export default function Navigation() {
                     </button>
                   </div>
                 </div>
+                )}
 
                 <div className="border-t border-white/10 px-4 py-6">
                   <a href="/" className="-m-2 flex items-center p-2">
@@ -413,6 +416,13 @@ export default function Navigation() {
                         <MenuItem onClick={handleLogout}>Logout</MenuItem>
                       </Menu>
                     </div>
+                  ) : jwt && !auth.error ? (
+                    // Signed in, profile still loading (slow on a cold backend).
+                    // Showing "Sign in" here made a fresh Google login look broken.
+                    <div
+                      aria-label="Loading account"
+                      className="w-10 h-10 rounded-full bg-white/10 animate-pulse"
+                    />
                   ) : (
                     <button
                       onClick={handleOpen}

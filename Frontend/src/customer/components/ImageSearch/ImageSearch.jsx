@@ -1,4 +1,4 @@
-import  { useState, useRef } from "react";
+import  { useState, useRef, useEffect } from "react";
 import { useDispatch, useSelector } from "react-redux";
 import { useNavigate } from "react-router-dom";
 import { motion, AnimatePresence } from "framer-motion";
@@ -46,10 +46,28 @@ const compressImage = (file) =>
     img.src = url;
   });
 
+// The model runs on a free Hugging Face Space that sleeps when idle, so a search
+// can take anywhere from 2s to a minute. Saying what is happening beats a spinner.
+const STAGES = [
+  { after: 0, text: "Uploading your image..." },
+  { after: 3, text: "Analyzing style, color and shape..." },
+  { after: 10, text: "Finding similar products..." },
+  { after: 20, text: "Waking up our AI model. The first search can take up to a minute..." },
+];
+
 const ImageSearch = () => {
   const dispatch = useDispatch();
-  const { loading, error, products } = useSelector((state) => state.imageSearch);
+  const { loading, error } = useSelector((state) => state.imageSearch);
   const navigate = useNavigate();
+
+  const [elapsed, setElapsed] = useState(0);
+  useEffect(() => {
+    if (!loading) return;
+    setElapsed(0);
+    const id = setInterval(() => setElapsed((s) => s + 1), 1000);
+    return () => clearInterval(id);
+  }, [loading]);
+  const stage = STAGES.filter((s) => elapsed >= s.after).at(-1);
 
   const [image, setImage] = useState(null);
   const [imagePreview, setImagePreview] = useState(null);
@@ -104,7 +122,8 @@ const ImageSearch = () => {
 
     try {
       const upload = await compressImage(image);
-      await dispatch(searchByImage({ image: upload, color })).unwrap();
+      // Use the fresh result: `products` from the selector is still the previous search here.
+      const { products } = await dispatch(searchByImage({ image: upload, color })).unwrap();
       const category = products[0]?.category?.name || "all";
       navigate(`/products/search/image/${category}`);
     } catch (err) {
@@ -128,7 +147,7 @@ const ImageSearch = () => {
             transition={{ delay: 0.2, type: "spring", stiffness:  200 }}
             className="inline-flex items-center justify-center w-16 h-16 bg-white rounded-full mb-4"
           >
-            <SparklesIcon className="w-8 h-8 text-white" />
+            <SparklesIcon className="w-8 h-8 text-zinc-950" />
           </motion.div>
           <h2 className="text-3xl md:text-4xl font-bold text-white mb-2">
             Search by Image
@@ -215,19 +234,32 @@ const ImageSearch = () => {
                   <img
                     src={imagePreview}
                     alt="Preview"
-                    className="w-full h-full object-contain"
+                    className={`w-full h-full object-contain transition-opacity duration-300 ${loading ? "opacity-60" : ""}`}
                   />
+
+                  {/* Scanning line sweeping over the photo while the model works */}
+                  {loading && (
+                    <motion.div
+                      initial={{ top: "0%" }}
+                      animate={{ top: ["0%", "100%", "0%"] }}
+                      transition={{ duration: 2.4, repeat: Infinity, ease: "easeInOut" }}
+                      className="absolute left-0 right-0 h-1 bg-white shadow-[0_0_24px_6px_rgba(255,255,255,0.6)]"
+                    />
+                  )}
                 </div>
 
+                {!loading && (
                 <motion.button
                   whileHover={{ scale: 1.1, rotate: 90 }}
                   whileTap={{ scale: 0.9 }}
                   onClick={removeImage}
                   type="button"
+                  aria-label="Remove image"
                   className="absolute top-4 right-4 w-10 h-10 bg-zinc-900 hover:bg-white/10 rounded-full flex items-center justify-center shadow-lg border border-white/10 transition-colors"
                 >
                   <XMarkIcon className="w-5 h-5 text-white" />
                 </motion.button>
+                )}
 
                 <div className="p-4 bg-white/5 border-t border-white/10">
                   <p className="text-sm text-zinc-400 truncate">
@@ -273,9 +305,10 @@ const ImageSearch = () => {
                 initial={{ opacity: 0, y: -10 }}
                 animate={{ opacity: 1, y: 0 }}
                 exit={{ opacity:  0, y: -10 }}
-                className="p-4 bg-red-50 border border-red-200 rounded-xl"
+                role="alert"
+                className="p-4 bg-red-500/10 border border-red-500/30 rounded-xl"
               >
-                <p className="text-sm text-red-600 font-medium">{error}</p>
+                <p className="text-sm text-red-400 font-medium">{error}</p>
               </motion.div>
             )}
           </AnimatePresence>
@@ -302,7 +335,7 @@ const ImageSearch = () => {
                 <motion.div
                   animate={{ rotate: 360 }}
                   transition={{ duration: 1, repeat: Infinity, ease: "linear" }}
-                  className="w-6 h-6 border-3 border-white border-t-transparent rounded-full"
+                  className="w-5 h-5 border-2 border-white border-t-transparent rounded-full"
                 />
                 <span>Searching...</span>
               </>
@@ -313,6 +346,38 @@ const ImageSearch = () => {
               </>
             )}
           </motion.button>
+
+          {/* Live progress: what's happening + a bar that creeps toward the ~60s worst case */}
+          <AnimatePresence>
+            {loading && (
+              <motion.div
+                initial={{ opacity: 0, y: -6 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0 }}
+                className="space-y-2"
+                aria-live="polite"
+              >
+                <AnimatePresence mode="wait">
+                  <motion.p
+                    key={stage.text}
+                    initial={{ opacity: 0, y: 4 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    exit={{ opacity: 0, y: -4 }}
+                    className="text-sm text-zinc-300 text-center"
+                  >
+                    {stage.text}
+                  </motion.p>
+                </AnimatePresence>
+                <div className="h-1 w-full bg-white/10 rounded-full overflow-hidden">
+                  <motion.div
+                    className="h-full bg-white rounded-full"
+                    animate={{ width: `${Math.min(95, 10 + (elapsed / 60) * 85)}%` }}
+                    transition={{ ease: "linear", duration: 1 }}
+                  />
+                </div>
+              </motion.div>
+            )}
+          </AnimatePresence>
         </form>
 
         {/* Info Cards */}

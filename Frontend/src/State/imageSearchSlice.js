@@ -38,36 +38,44 @@ const saveStateToStorage = (state) => {
   }
 };
 
+// Always a string: the backend's error body is an object, and rendering an object
+// as a React child crashed the page (React error #31).
+const errorMessage = (err, fallback) => {
+  const data = err.response?.data;
+  if (typeof data === "string" && data) return data;
+  if (err.response?.status === 503) return "Our AI model is waking up. Please try again in a moment.";
+  if (!err.response) return "Can't reach the server. Check your connection and try again.";
+  return data?.error && data?.status !== 500 ? data.error : fallback;
+};
+
 export const searchByImage = createAsyncThunk(
   "imageSearch/searchByImage",
   async ({ image, color }, { rejectWithValue }) => {
+    const formData = new FormData();
+    formData.append("image", image);
+    if (color) formData.append("color", color);
+
+    const post = () => api.post("/products/search/image", formData, {
+      headers: { "Content-Type": "multipart/form-data" },
+    });
+
     try {
-      console.log("Searching image with color filter:");
-      const formData = new FormData();
-      formData.append("image", image);
-
-      if (color) {
-        formData.append("color", color);
+      let response;
+      try {
+        response = await post();
+      } catch (err) {
+        // 503 = the Hugging Face Space timed out while waking. The wake-up keeps
+        // going, so one retry usually lands on a warm model.
+        if (err.response?.status !== 503) throw err;
+        response = await post();
       }
-
-      const response = await api.post(
-        "/products/search/image",
-        formData,
-        {
-          headers: {
-            "Content-Type": "multipart/form-data",
-          },
-        }
-      );
-      console.log("Image search response:", response.data);
-   
-      return { 
+      return {
         products: response.data,
         metadata: { color, timestamp: Date.now() }
       };
     } catch (err) {
       console.error("Image search error:", err);
-      return rejectWithValue(err.response?.data || "Image search failed");
+      return rejectWithValue(errorMessage(err, "Image search failed. Please try another image."));
     }
   }
 );
@@ -87,7 +95,7 @@ export const searchByText = createAsyncThunk(
       };
     } catch (err) {
       console.error("Text search error:", err);
-      return rejectWithValue(err.response?.data || "Text search failed");
+      return rejectWithValue(errorMessage(err, "Text search failed. Please try again."));
     }
   }
 );
